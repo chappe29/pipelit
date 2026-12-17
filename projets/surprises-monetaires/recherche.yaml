@@ -1,0 +1,21 @@
+# Présélection large pour ce projet. Ce fichier est versionné : il tient lieu
+# de journal des recherches et rend la revue de littérature rejouable.
+
+# Période couverte (optionnel). Exemples : "2000-", "2010-2024".
+annees: "2000-"
+
+# Requêtes par mots-clés, cherchées dans le titre et le résumé.
+# Syntaxe : "expression exacte", + (et), | (ou), - (sauf), * (préfixe), parenthèses.
+requetes:
+  - '"monetary policy" + (surprise* | shock*) + (newspaper* | text*)'
+
+# Articles fondateurs. Pour chacun, on récupère ce qui le cite et ce qu'il cite.
+# Identifiants acceptés : "DOI:10.xxxx/xxxx", "ARXIV:2101.00001", ou l'identifiant
+# Semantic Scholar (40 caractères) visible dans l'URL de l'article.
+graines: []
+#  - "DOI:10.xxxx/a-remplacer"
+
+boule_de_neige: [citations, references]
+
+# Plafond par requête et par graine, pour garder un lot de taille raisonnable.
+maximum: 500

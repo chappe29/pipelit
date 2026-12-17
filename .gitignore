@@ -1,0 +1,19 @@
+# Clé d'API
+.env
+
+# Fichiers de travail : ils contiennent les résumés des articles et se régénèrent.
+projets/*/lots/
+projets/*/tri/
+projets/*/gardes/
+projets/*/papers/
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+
+# Cache créé par ASReview
+synergy_cache.sqlite
