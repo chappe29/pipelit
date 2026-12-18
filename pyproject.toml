@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pipelit"
-version = "0.2.0"
-description = "Squelette de projet de recherche par étapes ; présélection large sur Semantic Scholar, tri dans ASReview, retour vers Zotero"
+version = "0.3.0"
+description = "Staged research project folders; broad Semantic Scholar search, screening in ASReview, back to Zotero"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["requests>=2.31", "pyyaml>=6", "rispy>=0.9"]
 
 [project.optional-dependencies]
-tri = ["asreview>=3"]
+screen = ["asreview>=3"]
 dev = ["pytest>=8"]
 
 [project.scripts]

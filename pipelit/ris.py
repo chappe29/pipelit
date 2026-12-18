@@ -1,4 +1,4 @@
-"""Lecture et écriture des fichiers RIS échangés avec ASReview et Zotero."""
+"""Reading and writing the RIS files exchanged with ASReview and Zotero."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ from pathlib import Path
 
 import rispy
 
-# Notes qu'ASReview ajoute à l'export RIS pour consigner la décision.
-NOTE_GARDE = "ASReview_relevant"
-NOTE_REJETE = "ASReview_irrelevant"
-NOTE_NON_VU = "ASReview_not_seen"
+# Notes that ASReview adds to its RIS export to record the decision.
+NOTE_KEPT = "ASReview_relevant"
+NOTE_REJECTED = "ASReview_irrelevant"
+NOTE_UNSEEN = "ASReview_not_seen"
 
-TYPES_RIS = {
+RIS_TYPES = {
     "JournalArticle": "JOUR",
     "Review": "JOUR",
     "Conference": "CONF",
@@ -22,117 +22,117 @@ TYPES_RIS = {
 }
 
 
-def nom_ris(nom: str) -> str:
-    """« Emi Nakamura » -> « Nakamura, Emi » (le dernier mot est pris pour le nom)."""
-    nom = " ".join(nom.split())
-    if "," in nom or " " not in nom:
-        return nom
-    prenoms, famille = nom.rsplit(" ", 1)
-    return f"{famille}, {prenoms}"
+def ris_name(name: str) -> str:
+    """"Emi Nakamura" -> "Nakamura, Emi" (the last word is taken as the family name)."""
+    name = " ".join(name.split())
+    if "," in name or " " not in name:
+        return name
+    given, family = name.rsplit(" ", 1)
+    return f"{family}, {given}"
 
 
-def article_vers_fiche(article: dict, source: str) -> dict:
-    """Convertit un article renvoyé par Semantic Scholar en fiche RIS."""
-    ids = article.get("externalIds") or {}
-    types = article.get("publicationTypes") or []
-    fiche = {
-        "type_of_reference": next((TYPES_RIS[t] for t in types if t in TYPES_RIS), "GEN"),
-        "title": " ".join((article.get("title") or "").split()),
-        "authors": [nom_ris(a["name"]) for a in article.get("authors") or [] if a.get("name")],
-        "notes": [f"Présélection : {source}", f"S2:{article['paperId']}"],
+def paper_to_record(paper: dict, source: str) -> dict:
+    """Converts a paper returned by Semantic Scholar into a RIS record."""
+    ids = paper.get("externalIds") or {}
+    types = paper.get("publicationTypes") or []
+    record = {
+        "type_of_reference": next((RIS_TYPES[t] for t in types if t in RIS_TYPES), "GEN"),
+        "title": " ".join((paper.get("title") or "").split()),
+        "authors": [ris_name(a["name"]) for a in paper.get("authors") or [] if a.get("name")],
+        "notes": [f"Found by: {source}", f"S2:{paper['paperId']}"],
     }
-    if article.get("abstract"):
-        fiche["abstract"] = " ".join(article["abstract"].split())
-    if article.get("year"):
-        fiche["year"] = str(article["year"])
-    if article.get("venue"):
-        fiche["journal_name"] = article["venue"]
+    if paper.get("abstract"):
+        record["abstract"] = " ".join(paper["abstract"].split())
+    if paper.get("year"):
+        record["year"] = str(paper["year"])
+    if paper.get("venue"):
+        record["journal_name"] = paper["venue"]
     if ids.get("DOI"):
-        fiche["doi"] = ids["DOI"]
-    if article.get("url"):
-        fiche["urls"] = [article["url"]]
-    return fiche
+        record["doi"] = ids["DOI"]
+    if paper.get("url"):
+        record["urls"] = [paper["url"]]
+    return record
 
 
-class _SansNumero(rispy.RisWriter):
-    """Écrit les fiches sans la ligne « 1. », « 2. »… que rispy place devant chacune."""
+class _NoNumber(rispy.RisWriter):
+    """Writes records without the "1.", "2."... line that rispy puts before each one."""
 
     def set_header(self, count):
         return None
 
 
-def ecrire(fiches: list[dict], chemin: Path) -> None:
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-    with open(chemin, "w", encoding="utf-8") as f:
-        rispy.dump(fiches, f, implementation=_SansNumero)
+def write(records: list[dict], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        rispy.dump(records, f, implementation=_NoNumber)
 
 
-def lire(chemin: Path) -> list[dict]:
-    with open(chemin, encoding="utf-8-sig") as f:
+def read(path: Path) -> list[dict]:
+    with open(path, encoding="utf-8-sig") as f:
         return list(rispy.load(f, skip_unknown_tags=True))
 
 
-def _decision_ris(notes: list[str]) -> str:
-    texte = " ".join(notes)
-    if NOTE_GARDE in texte:
-        return "garde"
-    if NOTE_REJETE in texte:
-        return "rejete"
-    return "non_vu"
+def _ris_decision(notes: list[str]) -> str:
+    text = " ".join(notes)
+    if NOTE_KEPT in text:
+        return "kept"
+    if NOTE_REJECTED in text:
+        return "rejected"
+    return "unseen"
 
 
-def _notes_propres(notes: list[str]) -> list[str]:
-    marques = (NOTE_GARDE, NOTE_REJETE, NOTE_NON_VU)
-    return [n for n in notes if n not in marques and not n.startswith("asreview_")]
+def _clean_notes(notes: list[str]) -> list[str]:
+    marks = (NOTE_KEPT, NOTE_REJECTED, NOTE_UNSEEN)
+    return [n for n in notes if n not in marks and not n.startswith("asreview_")]
 
 
-def _liste(valeur: str) -> list[str]:
-    valeur = (valeur or "").strip()
-    if not valeur:
+def _as_list(value: str) -> list[str]:
+    value = (value or "").strip()
+    if not value:
         return []
-    if valeur.startswith("["):
+    if value.startswith("["):
         try:
-            return [str(v) for v in ast.literal_eval(valeur)]
+            return [str(v) for v in ast.literal_eval(value)]
         except (ValueError, SyntaxError):
             pass
-    return [v.strip() for v in valeur.split(";") if v.strip()]
+    return [v.strip() for v in value.split(";") if v.strip()]
 
 
-def lire_export_asreview(chemin: Path) -> list[tuple[dict, str]]:
-    """Lit un export ASReview (RIS ou CSV) -> liste de (fiche RIS, décision).
+def read_asreview_export(path: Path) -> list[tuple[dict, str]]:
+    """Reads an ASReview export (RIS or CSV) -> list of (RIS record, decision).
 
-    décision vaut 'garde', 'rejete' ou 'non_vu'.
+    decision is 'kept', 'rejected' or 'unseen'.
     """
-    if chemin.suffix.lower() == ".ris":
-        resultat = []
-        for fiche in lire(chemin):
-            notes = fiche.get("notes") or []
-            decision = _decision_ris(notes)
-            fiche["notes"] = _notes_propres(notes)
-            resultat.append((fiche, decision))
-        return resultat
+    if path.suffix.lower() == ".ris":
+        result = []
+        for record in read(path):
+            notes = record.get("notes") or []
+            decision = _ris_decision(notes)
+            record["notes"] = _clean_notes(notes)
+            result.append((record, decision))
+        return result
 
-    if chemin.suffix.lower() == ".csv":
-        resultat = []
-        with open(chemin, encoding="utf-8-sig", newline="") as f:
-            for ligne in csv.DictReader(f):
-                brut = (ligne.get("asreview_label") or ligne.get("included") or "").strip()
-                decision = {"1": "garde", "1.0": "garde", "0": "rejete", "0.0": "rejete"}.get(
-                    brut, "non_vu"
+    if path.suffix.lower() == ".csv":
+        result = []
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            for row in csv.DictReader(f):
+                raw = (row.get("asreview_label") or row.get("included") or "").strip()
+                decision = {"1": "kept", "1.0": "kept", "0": "rejected", "0.0": "rejected"}.get(
+                    raw, "unseen"
                 )
-                fiche = {"type_of_reference": "GEN", "title": ligne.get("title") or ""}
-                if ligne.get("abstract"):
-                    fiche["abstract"] = ligne["abstract"]
-                if _liste(ligne.get("authors", "")):
-                    fiche["authors"] = _liste(ligne["authors"])
-                annee = (ligne.get("year") or "").split(".")[0]
-                if annee:
-                    fiche["year"] = annee
-                if ligne.get("doi"):
-                    fiche["doi"] = ligne["doi"]
-                if ligne.get("url"):
-                    fiche["urls"] = [ligne["url"]]
-                resultat.append((fiche, decision))
-        return resultat
+                record = {"type_of_reference": "GEN", "title": row.get("title") or ""}
+                if row.get("abstract"):
+                    record["abstract"] = row["abstract"]
+                if _as_list(row.get("authors", "")):
+                    record["authors"] = _as_list(row["authors"])
+                year = (row.get("year") or "").split(".")[0]
+                if year:
+                    record["year"] = year
+                if row.get("doi"):
+                    record["doi"] = row["doi"]
+                if row.get("url"):
+                    record["urls"] = [row["url"]]
+                result.append((record, decision))
+        return result
 
-    raise ValueError(f"Format non reconnu : {chemin.name} (attendu : .ris ou .csv)")
+    raise ValueError(f"Unrecognised format: {path.name} (expected .ris or .csv)")

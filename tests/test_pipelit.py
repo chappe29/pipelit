@@ -1,4 +1,4 @@
-"""Tests sans réseau : l'API Semantic Scholar est simulée."""
+"""Tests without network access: the Semantic Scholar API is simulated."""
 
 import argparse
 import csv
@@ -6,34 +6,34 @@ import csv
 import pytest
 
 from pipelit import cli, ris
-from pipelit.projet import Projet, cle_titre
+from pipelit.project import Project, title_key
 from pipelit.s2 import S2Client, S2Error
 
 
-class Reponse:
-    def __init__(self, code, contenu=None):
-        self.status_code, self._contenu, self.text = code, contenu or {}, str(contenu)
+class Response:
+    def __init__(self, code, content=None):
+        self.status_code, self._content, self.text = code, content or {}, str(content)
 
     def json(self):
-        return self._contenu
+        return self._content
 
 
-class FausseSession:
-    """Rejoue une liste de réponses et retient les appels reçus."""
+class FakeSession:
+    """Replays a list of responses and remembers the calls received."""
 
-    def __init__(self, reponses):
-        self.reponses, self.appels = list(reponses), []
+    def __init__(self, responses):
+        self.responses, self.calls = list(responses), []
 
     def get(self, url, params=None, headers=None, timeout=None):
-        self.appels.append((url, dict(params or {}), dict(headers or {})))
-        return self.reponses.pop(0)
+        self.calls.append((url, dict(params or {}), dict(headers or {})))
+        return self.responses.pop(0)
 
 
-def article(i, resume=True, doi=True):
+def paper(i, abstract=True, doi=True):
     return {
         "paperId": f"{i:040d}",
         "title": f"Monetary policy surprises, part {i}",
-        "abstract": f"We study surprises number {i}." if resume else None,
+        "abstract": f"We study surprises number {i}." if abstract else None,
         "authors": [{"authorId": "1", "name": "Emi Nakamura"}, {"authorId": "2", "name": "Jón Steinsson"}],
         "year": 2018,
         "venue": "Quarterly Journal of Economics",
@@ -43,145 +43,162 @@ def article(i, resume=True, doi=True):
     }
 
 
-def client(reponses, **kw):
-    session = FausseSession(reponses)
-    return S2Client(session=session, pause=0, dormir=lambda s: None, **kw), session
+def client(responses, **kw):
+    session = FakeSession(responses)
+    return S2Client(session=session, pause=0, sleep=lambda s: None, **kw), session
 
 
-# --- client API ---------------------------------------------------------------
-def test_recherche_suit_la_pagination():
+# --- API client ---------------------------------------------------------------
+def test_search_follows_pagination():
     c, session = client([
-        Reponse(200, {"total": 3, "token": "suite", "data": [article(1), article(2)]}),
-        Reponse(200, {"total": 3, "token": None, "data": [article(3)]}),
+        Response(200, {"total": 3, "token": "next", "data": [paper(1), paper(2)]}),
+        Response(200, {"total": 3, "token": None, "data": [paper(3)]}),
     ])
-    resultats = c.chercher('"monetary policy"', annees="2000-")
-    assert [a["paperId"][-1] for a in resultats] == ["1", "2", "3"]
-    assert session.appels[0][0].endswith("/paper/search/bulk")
-    assert session.appels[0][1]["year"] == "2000-"
-    assert session.appels[1][1]["token"] == "suite"
+    results = c.search('"monetary policy"', years="2000-")
+    assert [p["paperId"][-1] for p in results] == ["1", "2", "3"]
+    assert session.calls[0][0].endswith("/paper/search/bulk")
+    assert session.calls[0][1]["year"] == "2000-"
+    assert session.calls[1][1]["token"] == "next"
 
 
-def test_recherche_reessaie_apres_un_429_et_envoie_la_cle():
-    c, session = client([Reponse(429), Reponse(200, {"data": [article(1)]})], cle_api="secret")
-    assert len(c.chercher("x")) == 1
-    assert session.appels[0][2] == {"x-api-key": "secret"}
+def test_search_retries_after_a_429_and_sends_the_key():
+    c, session = client([Response(429), Response(200, {"data": [paper(1)]})], api_key="secret")
+    assert len(c.search("x")) == 1
+    assert session.calls[0][2] == {"x-api-key": "secret"}
 
 
-def test_recherche_abandonne_avec_un_message_clair():
-    c, _ = client([Reponse(429)] * 3, essais=3)
-    with pytest.raises(S2Error, match="Limite de débit"):
-        c.chercher("x")
+def test_search_gives_up_with_a_clear_message():
+    c, _ = client([Response(429)] * 3, attempts=3)
+    with pytest.raises(S2Error, match="Rate limit"):
+        c.search("x")
 
 
-def test_citations_ignore_les_references_non_resolues():
+def test_citations_skip_unresolved_references():
     c, session = client([
-        Reponse(200, {"offset": 0, "data": [{"citingPaper": article(1)}, {"citingPaper": {"paperId": None}}]}),
+        Response(200, {"offset": 0, "data": [{"citingPaper": paper(1)}, {"citingPaper": {"paperId": None}}]}),
     ])
-    assert len(c.lies("DOI:10.1/x", "citations")) == 1
-    assert session.appels[0][0].endswith("/paper/DOI:10.1/x/citations")
+    assert len(c.linked("DOI:10.1/x", "citations")) == 1
+    assert session.calls[0][0].endswith("/paper/DOI:10.1/x/citations")
 
 
 # --- RIS ------------------------------------------------------------------------
-def test_nom_ris():
-    assert ris.nom_ris("Emi Nakamura") == "Nakamura, Emi"
-    assert ris.nom_ris("Refet S. Gürkaynak") == "Gürkaynak, Refet S."
-    assert ris.nom_ris("Nakamura, Emi") == "Nakamura, Emi"
+def test_ris_name():
+    assert ris.ris_name("Emi Nakamura") == "Nakamura, Emi"
+    assert ris.ris_name("Refet S. Gürkaynak") == "Gürkaynak, Refet S."
+    assert ris.ris_name("Nakamura, Emi") == "Nakamura, Emi"
 
 
-def test_fiche_ris_relue_a_l_identique(tmp_path):
-    chemin = tmp_path / "lot.ris"
-    ris.ecrire([ris.article_vers_fiche(article(1), "requête test")], chemin)
-    (fiche,) = ris.lire(chemin)
-    assert fiche["title"] == "Monetary policy surprises, part 1"
-    assert fiche["authors"] == ["Nakamura, Emi", "Steinsson, Jón"]
-    assert fiche["abstract"].startswith("We study")
-    assert fiche["doi"] == "10.1000/test.1"
-    assert fiche["type_of_reference"] == "JOUR"
+def test_ris_record_round_trips(tmp_path):
+    path = tmp_path / "batch.ris"
+    ris.write([ris.paper_to_record(paper(1), "query test")], path)
+    (record,) = ris.read(path)
+    assert record["title"] == "Monetary policy surprises, part 1"
+    assert record["authors"] == ["Nakamura, Emi", "Steinsson, Jón"]
+    assert record["abstract"].startswith("We study")
+    assert record["doi"] == "10.1000/test.1"
+    assert record["type_of_reference"] == "JOUR"
 
 
-# --- commandes, de bout en bout -----------------------------------------------------
+# --- commands, end to end ---------------------------------------------------------
 @pytest.fixture
-def projet(tmp_path, monkeypatch):
-    (tmp_path / "projets").mkdir()
+def project(tmp_path, monkeypatch):
+    (tmp_path / "projects").mkdir()
     monkeypatch.chdir(tmp_path)
-    p = Projet("essai")
-    p.creer()
+    p = Project("trial")
+    p.create()
     p.config.write_text(
-        'annees: "2000-"\nrequetes: ["surprises"]\ngraines: ["DOI:10.1/x"]\n'
-        "boule_de_neige: [citations]\nmaximum: 50\n", encoding="utf-8")
+        'years: "2000-"\nqueries: ["surprises"]\nseeds: ["DOI:10.1/x"]\n'
+        "snowball: [citations]\nlimit: 50\n", encoding="utf-8")
     return p
 
 
-def lancer_recherche(reponses):
-    c, _ = client(reponses)
-    return cli.cmd_chercher(argparse.Namespace(projet="essai", essai=False), client=c)
+def run_search(responses):
+    c, _ = client(responses)
+    return cli.cmd_search(argparse.Namespace(project="trial", dry_run=False), client=c)
 
 
-def test_chercher_dedoublonne_et_ne_repropose_jamais(projet):
-    doublon = article(2) | {"paperId": "f" * 40}  # même DOI, autre identifiant
-    lancer_recherche([
-        Reponse(200, {"data": [article(1), article(2), article(3, resume=False)]}),
-        Reponse(200, {"data": [{"citingPaper": doublon}, {"citingPaper": article(4)}]}),
+def test_search_deduplicates_and_never_offers_twice(project):
+    duplicate = paper(2) | {"paperId": "f" * 40}  # same DOI, other identifier
+    run_search([
+        Response(200, {"data": [paper(1), paper(2), paper(3, abstract=False)]}),
+        Response(200, {"data": [{"citingPaper": duplicate}, {"citingPaper": paper(4)}]}),
     ])
-    (lot,) = [p for p in projet.lots.glob("*.ris") if "sans-resume" not in p.name]
-    assert len(ris.lire(lot)) == 3  # 1, 2, 4
-    assert len(ris.lire(lot.with_name(lot.stem + "-sans-resume.ris"))) == 1
-    assert len(list(csv.DictReader(open(projet.vus, encoding="utf-8")))) == 4
+    (batch,) = [p for p in project.batches.glob("*.ris") if "no-abstract" not in p.name]
+    assert len(ris.read(batch)) == 3  # 1, 2, 4
+    assert len(ris.read(batch.with_name(batch.stem + "-no-abstract.ris"))) == 1
+    assert len(list(csv.DictReader(open(project.seen, encoding="utf-8")))) == 4
 
-    # Deuxième passage : un seul article vraiment nouveau.
-    lancer_recherche([
-        Reponse(200, {"data": [article(1), article(5)]}),
-        Reponse(200, {"data": []}),
+    # Second run: only one genuinely new paper.
+    run_search([
+        Response(200, {"data": [paper(1), paper(5)]}),
+        Response(200, {"data": []}),
     ])
-    lots = [p for p in projet.lots.glob("*.ris") if "sans-resume" not in p.name]
-    assert len(lots) == 2
-    assert projet.dernier_lot().name.endswith("-2.ris")  # le second lot du jour est le dernier
-    assert len(ris.lire(projet.dernier_lot())) == 1
+    batches = [p for p in project.batches.glob("*.ris") if "no-abstract" not in p.name]
+    assert len(batches) == 2
+    assert project.latest_batch().name.endswith("-2.ris")  # the day's second batch is the latest
+    assert len(ris.read(project.latest_batch())) == 1
 
 
-def test_essai_n_ecrit_rien(projet):
-    c, _ = client([Reponse(200, {"data": [article(1)]}), Reponse(200, {"data": []})])
-    cli.cmd_chercher(argparse.Namespace(projet="essai", essai=True), client=c)
-    assert not projet.vus.exists() and not list(projet.lots.glob("*.ris"))
+def test_dry_run_writes_nothing(project):
+    c, _ = client([Response(200, {"data": [paper(1)]}), Response(200, {"data": []})])
+    cli.cmd_search(argparse.Namespace(project="trial", dry_run=True), client=c)
+    assert not project.seen.exists() and not list(project.batches.glob("*.ris"))
 
 
-def exporter_comme_asreview(lot, sortie, etiquettes):
-    """Écrit l'export avec le lecteur et l'écrivain RIS d'ASReview lui-même."""
+def export_like_asreview(batch, output, labels):
+    """Writes the export with ASReview's own RIS reader and writer."""
     asreview_ris = pytest.importorskip("asreview.data.ris")
     import pandas as pd
 
-    df = asreview_ris.RISReader.read_data(lot)
-    df["asreview_label"] = pd.Series(etiquettes, dtype="object")  # None reste None
-    asreview_ris.RISWriter.write_data(df, sortie)
+    df = asreview_ris.RISReader.read_data(batch)
+    df["asreview_label"] = pd.Series(labels, dtype="object")  # None stays None
+    asreview_ris.RISWriter.write_data(df, output)
 
 
-def test_garder_filtre_l_export_asreview(projet, capsys):
-    lancer_recherche([
-        Reponse(200, {"data": [article(1), article(2), article(3)]}),
-        Reponse(200, {"data": []}),
+def test_keep_filters_the_asreview_export(project, capsys):
+    run_search([
+        Response(200, {"data": [paper(1), paper(2), paper(3)]}),
+        Response(200, {"data": []}),
     ])
-    lot = projet.dernier_lot()
-    export = projet.tri / "asreview_export.ris"
-    exporter_comme_asreview(lot, export, [1, 0, None])
+    batch = project.latest_batch()
+    export = project.screening / "asreview_export.ris"
+    export_like_asreview(batch, export, [1, 0, None])
 
-    cli.cmd_garder(argparse.Namespace(projet="essai", fichier=None, ouvrir=False))
-    (gardes,) = projet.gardes.glob("*.ris")
-    (fiche,) = ris.lire(gardes)
-    assert fiche["title"].endswith("part 1")
-    assert not any("ASReview_" in n or n.startswith("asreview_") for n in fiche["notes"])
-    assert any(n.startswith("Tri ASReview") for n in fiche["notes"])
-    decisions = list(csv.DictReader(open(projet.decisions, encoding="utf-8")))
-    assert [d["decision"] for d in decisions] == ["garde", "rejete"]
-    assert "examinés 2, gardés 1, rejetés 1" in capsys.readouterr().out
+    cli.cmd_keep(argparse.Namespace(project="trial", file=None, open=False))
+    (kept,) = project.kept.glob("*.ris")
+    (record,) = ris.read(kept)
+    assert record["title"].endswith("part 1")
+    assert not any("ASReview_" in n or n.startswith("asreview_") for n in record["notes"])
+    assert any(n.startswith("ASReview screening") for n in record["notes"])
+    decisions = list(csv.DictReader(open(project.decisions, encoding="utf-8")))
+    assert [d["decision"] for d in decisions] == ["kept", "rejected"]
+    assert "screened 2, kept 1, rejected 1" in capsys.readouterr().out
 
-    # Relancer sur le même export ne crée ni doublon ni nouveau fichier.
-    cli.cmd_garder(argparse.Namespace(projet="essai", fichier=None, ouvrir=False))
-    assert len(list(projet.gardes.glob("*.ris"))) == 1
-    assert len(list(csv.DictReader(open(projet.decisions, encoding="utf-8")))) == 2
+    # Running again on the same export creates no duplicate and no new file.
+    cli.cmd_keep(argparse.Namespace(project="trial", file=None, open=False))
+    assert len(list(project.kept.glob("*.ris"))) == 1
+    assert len(list(csv.DictReader(open(project.decisions, encoding="utf-8")))) == 2
 
 
-def test_garder_lit_aussi_un_export_csv(projet):
-    export = projet.tri / "asreview_export.csv"
+def test_keep_without_asreview_installed(project, capsys):
+    """Same path as above, with a hand-written RIS export carrying ASReview's notes."""
+    export = project.screening / "asreview_export.ris"
+    records = []
+    for i, mark in ((1, ris.NOTE_KEPT), (2, ris.NOTE_REJECTED), (3, ris.NOTE_UNSEEN)):
+        record = ris.paper_to_record(paper(i), "query test")
+        record["notes"].append(mark)
+        records.append(record)
+    ris.write(records, export)
+
+    cli.cmd_keep(argparse.Namespace(project="trial", file=None, open=False))
+    (kept,) = project.kept.glob("*.ris")
+    (record,) = ris.read(kept)
+    assert record["title"].endswith("part 1")
+    assert "screened 2, kept 1, rejected 1" in capsys.readouterr().out
+
+
+def test_keep_also_reads_a_csv_export(project):
+    export = project.screening / "asreview_export.csv"
     with open(export, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["title", "abstract", "authors", "year", "doi", "asreview_label"])
         w.writeheader()
@@ -191,39 +208,30 @@ def test_garder_lit_aussi_un_export_csv(projet):
                     "asreview_label": "0"})
         w.writerow({"title": "C", "abstract": "z", "authors": "", "year": "", "doi": "",
                     "asreview_label": ""})
-    couples = ris.lire_export_asreview(export)
-    assert [d for _, d in couples] == ["garde", "rejete", "non_vu"]
-    assert couples[0][0]["authors"] == ["Nakamura, Emi"]
+    pairs = ris.read_asreview_export(export)
+    assert [d for _, d in pairs] == ["kept", "rejected", "unseen"]
+    assert pairs[0][0]["authors"] == ["Nakamura, Emi"]
 
 
-def test_cle_titre_ignore_accents_et_ponctuation():
-    assert cle_titre("Politique monétaire : chocs !", 2020) == cle_titre("politique monetaire chocs", 2020)
+def test_title_key_ignores_accents_and_punctuation():
+    assert title_key("Politique monétaire : chocs !", 2020) == title_key("politique monetaire chocs", 2020)
 
 
-# --- squelette de projet ---------------------------------------------------------
-def test_nouveau_cree_le_squelette_sans_rien_ecraser(tmp_path, monkeypatch, capsys):
-    (tmp_path / "projets").mkdir()
+# --- project scaffold --------------------------------------------------------------
+def test_new_creates_the_scaffold_without_overwriting(tmp_path, monkeypatch, capsys):
+    (tmp_path / "projects").mkdir()
     monkeypatch.chdir(tmp_path)
-    assert cli.cmd_nouveau(argparse.Namespace(projet="neuf")) == 0
-    p = Projet("neuf")
-    assert p.carte.exists() and p.config.parent.name == "02-litterature"
-    for dossier in ("01-question", "02-litterature", "03-donnees", "04-estimation", "05-redaction"):
-        assert (p.dossier / dossier / "NOTE.md").exists()
-        assert f"{dossier}/NOTE.md" in p.carte.read_text(encoding="utf-8")
+    assert cli.cmd_new(argparse.Namespace(project="fresh")) == 0
+    p = Project("fresh")
+    assert p.map.exists() and p.config.parent.name == "02-literature"
+    for folder in ("01-question", "02-literature", "03-data", "04-estimation", "05-writing"):
+        assert (p.folder / folder / "NOTE.md").exists()
+        assert f"{folder}/NOTE.md" in p.map.read_text(encoding="utf-8")
 
-    p.carte.write_text("ma carte", encoding="utf-8")
-    (p.dossier / "03-donnees" / "NOTE.md").unlink()
-    cli.cmd_nouveau(argparse.Namespace(projet="neuf"))
-    assert p.carte.read_text(encoding="utf-8") == "ma carte"
-    assert (p.dossier / "03-donnees" / "NOTE.md").exists()
-    cli.cmd_nouveau(argparse.Namespace(projet="neuf"))
-    assert "complet" in capsys.readouterr().out.splitlines()[-1]
-
-
-def test_ancien_projet_a_plat_reste_lisible(tmp_path, monkeypatch):
-    ancien = tmp_path / "projets" / "vieux"
-    ancien.mkdir(parents=True)
-    (ancien / "recherche.yaml").write_text("requetes: []\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    p = Projet("vieux")
-    assert p.existe() and p.lots == ancien / "lots"
+    p.map.write_text("my map", encoding="utf-8")
+    (p.folder / "03-data" / "NOTE.md").unlink()
+    cli.cmd_new(argparse.Namespace(project="fresh"))
+    assert p.map.read_text(encoding="utf-8") == "my map"
+    assert (p.folder / "03-data" / "NOTE.md").exists()
+    cli.cmd_new(argparse.Namespace(project="fresh"))
+    assert "complete" in capsys.readouterr().out.splitlines()[-1]

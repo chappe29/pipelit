@@ -1,4 +1,4 @@
-"""Ligne de commande : nouveau, chercher, trier, garder."""
+"""Command line: new, search, screen, keep."""
 
 from __future__ import annotations
 
@@ -12,251 +12,252 @@ from datetime import date
 from pathlib import Path
 
 from . import ris
-from .projet import Projet, charger_env, cle_titre, racine_depot
+from .project import Project, load_env, repo_root, title_key
 from .s2 import S2Client, S2Error
 
 
-def _projet(nom: str) -> Projet:
-    projet = Projet(nom)
-    if not projet.existe():
-        sys.exit(f"Projet « {nom} » introuvable. Le créer avec : pipelit nouveau {nom}")
-    return projet
+def _project(name: str) -> Project:
+    project = Project(name)
+    if not project.exists():
+        sys.exit(f'Project "{name}" not found. Create it with: pipelit new {name}')
+    return project
 
 
-def _chemin_libre(dossier: Path) -> Path:
-    """lots/2026-12-17.ris, puis 2026-12-17-2.ris si le premier existe déjà."""
+def _free_path(folder: Path) -> Path:
+    """batches/2026-12-17.ris, then 2026-12-17-2.ris if the first one already exists."""
     base = date.today().isoformat()
-    numero = 1
+    number = 1
     while True:
-        nom = base if numero == 1 else f"{base}-{numero}"
-        if not any(dossier.glob(f"{nom}.ris")) and not any(dossier.glob(f"{nom}-sans-resume.ris")):
-            return dossier / f"{nom}.ris"
-        numero += 1
+        name = base if number == 1 else f"{base}-{number}"
+        if not any(folder.glob(f"{name}.ris")) and not any(folder.glob(f"{name}-no-abstract.ris")):
+            return folder / f"{name}.ris"
+        number += 1
 
 
-def _lire_csv(chemin: Path) -> list[dict]:
-    if not chemin.exists():
+def _read_csv(path: Path) -> list[dict]:
+    if not path.exists():
         return []
-    with open(chemin, encoding="utf-8", newline="") as f:
+    with open(path, encoding="utf-8", newline="") as f:
         return list(csv.DictReader(f))
 
 
-# --- nouveau -------------------------------------------------------------------
-def cmd_nouveau(args) -> int:
-    projet = Projet(args.projet)
-    existait = projet.existe()
-    crees = projet.creer()
-    if existait and not crees:
-        print(f"Le projet « {args.projet} » existe déjà et il est complet : {projet.dossier}")
+# --- new -----------------------------------------------------------------------
+def cmd_new(args) -> int:
+    project = Project(args.project)
+    existed = project.exists()
+    created = project.create()
+    if existed and not created:
+        print(f'Project "{args.project}" already exists and is complete: {project.folder}')
         return 0
-    print(f"Projet {'complété' if existait else 'créé'} : {projet.dossier}")
-    for chemin in crees:
-        print(f"  + {chemin.relative_to(projet.dossier)}")
-    print(f"À lire en premier : {projet.carte}")
-    print(f"Pour la littérature : écrire les requêtes et les articles fondateurs dans {projet.config}")
+    print(f"Project {'completed' if existed else 'created'}: {project.folder}")
+    for path in created:
+        print(f"  + {path.relative_to(project.folder)}")
+    print(f"Read first: {project.map}")
+    print(f"For the literature: write your queries and seed papers in {project.config}")
     return 0
 
 
-# --- chercher ------------------------------------------------------------------
-def cmd_chercher(args, client: S2Client | None = None) -> int:
-    projet = _projet(args.projet)
-    config = projet.lire_config()
-    maximum = 20 if args.essai else int(config["maximum"])
+# --- search --------------------------------------------------------------------
+def cmd_search(args, client: S2Client | None = None) -> int:
+    project = _project(args.project)
+    config = project.read_config()
+    limit = 20 if args.dry_run else int(config["limit"])
     client = client or S2Client(os.environ.get("S2_API_KEY"))
 
-    trouves: dict[str, tuple[dict, str]] = {}
-    releves: list[tuple[str, str, int]] = []
+    found: dict[str, tuple[dict, str]] = {}
+    counts: list[tuple[str, str, int]] = []
     try:
-        for requete in config["requetes"]:
-            articles = client.chercher(requete, config["annees"], maximum)
-            releves.append(("requete", requete, len(articles)))
-            for a in articles:
-                trouves.setdefault(a["paperId"], (a, f"requête {requete}"))
-        for graine in config["graines"]:
-            for sens in config["boule_de_neige"]:
-                articles = client.lies(graine, sens, maximum)
-                releves.append((sens, graine, len(articles)))
-                for a in articles:
-                    trouves.setdefault(a["paperId"], (a, f"{sens} de {graine}"))
-    except S2Error as erreur:
-        sys.exit(f"Recherche interrompue : {erreur}")
+        for query in config["queries"]:
+            papers = client.search(query, config["years"], limit)
+            counts.append(("query", query, len(papers)))
+            for p in papers:
+                found.setdefault(p["paperId"], (p, f"query {query}"))
+        for seed in config["seeds"]:
+            for direction in config["snowball"]:
+                papers = client.linked(seed, direction, limit)
+                counts.append((direction, seed, len(papers)))
+                for p in papers:
+                    found.setdefault(p["paperId"], (p, f"{direction} of {seed}"))
+    except S2Error as error:
+        sys.exit(f"Search interrupted: {error}")
 
-    vues = projet.cles_vues()
-    deja_vus = 0
-    avec_resume: list[tuple[dict, str, str]] = []
-    sans_resume: list[tuple[dict, str, str]] = []
-    for article, source in trouves.values():
-        if not article.get("title"):
+    seen = project.seen_keys()
+    already_seen = 0
+    with_abstract: list[tuple[dict, str, str]] = []
+    without_abstract: list[tuple[dict, str, str]] = []
+    for paper, source in found.values():
+        if not paper.get("title"):
             continue
-        doi = ((article.get("externalIds") or {}).get("DOI") or "").lower()
-        cles = {article["paperId"], doi, cle_titre(article["title"], article.get("year"))} - {""}
-        if cles & vues:
-            deja_vus += 1
+        doi = ((paper.get("externalIds") or {}).get("DOI") or "").lower()
+        keys = {paper["paperId"], doi, title_key(paper["title"], paper.get("year"))} - {""}
+        if keys & seen:
+            already_seen += 1
             continue
-        vues |= cles
-        (avec_resume if article.get("abstract") else sans_resume).append((article, source, doi))
+        seen |= keys
+        (with_abstract if paper.get("abstract") else without_abstract).append((paper, source, doi))
 
-    for action, detail, nombre in releves:
-        print(f"  {nombre:>5}  {action} : {detail}")
-    print(f"{len(trouves)} articles distincts trouvés, dont {deja_vus} déjà proposés au tri.")
+    for action, detail, count in counts:
+        print(f"  {count:>5}  {action}: {detail}")
+    print(f"{len(found)} distinct papers found, {already_seen} of them already offered for screening.")
 
-    if args.essai:
-        print(f"Essai réussi. Nouveaux articles avec résumé : {len(avec_resume)}. Rien n'a été écrit.")
+    if args.dry_run:
+        print(f"Dry run succeeded. New papers with an abstract: {len(with_abstract)}. Nothing was written.")
         return 0
-    if not avec_resume and not sans_resume:
-        print("Aucun nouvel article : pas de lot créé.")
+    if not with_abstract and not without_abstract:
+        print("No new paper: no batch created.")
         return 0
 
-    lot = _chemin_libre(projet.lots)
-    lignes_vus = []
-    for groupe, chemin in ((avec_resume, lot), (sans_resume, lot.with_name(lot.stem + "-sans-resume.ris"))):
-        if not groupe:
+    batch = _free_path(project.batches)
+    seen_rows = []
+    for group, path in ((with_abstract, batch),
+                        (without_abstract, batch.with_name(batch.stem + "-no-abstract.ris"))):
+        if not group:
             continue
-        ris.ecrire([ris.article_vers_fiche(a, source) for a, source, _ in groupe], chemin)
-        lignes_vus += [
+        ris.write([ris.paper_to_record(p, source) for p, source, _ in group], path)
+        seen_rows += [
             {
-                "id_s2": a["paperId"], "doi": doi, "cle_titre": cle_titre(a["title"], a.get("year")),
-                "titre": " ".join(a["title"].split()), "annee": a.get("year") or "",
-                "source": source, "lot": chemin.name,
+                "s2_id": p["paperId"], "doi": doi, "title_key": title_key(p["title"], p.get("year")),
+                "title": " ".join(p["title"].split()), "year": p.get("year") or "",
+                "source": source, "batch": path.name,
             }
-            for a, source, doi in groupe
+            for p, source, doi in group
         ]
-    projet.noter_vus(lignes_vus)
-    for action, detail, nombre in releves:
-        projet.journaliser(action, detail, nombre)
-    projet.journaliser("lot", lot.name, len(avec_resume))
+    project.record_seen(seen_rows)
+    for action, detail, count in counts:
+        project.log(action, detail, count)
+    project.log("batch", batch.name, len(with_abstract))
 
-    print(f"Lot à trier : {lot} (articles avec résumé : {len(avec_resume)})")
-    if sans_resume:
-        print(f"Sans résumé, à parcourir par le titre : {len(sans_resume)} "
-              f"(fichier {lot.stem}-sans-resume.ris)")
-    print(f"Étape suivante : pipelit trier {projet.nom}")
+    print(f"Batch to screen: {batch} (papers with an abstract: {len(with_abstract)})")
+    if without_abstract:
+        print(f"Without an abstract, to skim by title: {len(without_abstract)} "
+              f"(file {batch.stem}-no-abstract.ris)")
+    print(f"Next step: pipelit screen {project.name}")
     return 0
 
 
-# --- trier ---------------------------------------------------------------------
-def cmd_trier(args) -> int:
-    projet = _projet(args.projet)
-    lot = projet.dernier_lot()
-    if lot is None:
-        sys.exit(f"Aucun lot à trier. Lancer d'abord : pipelit chercher {projet.nom}")
-    print("Dans ASReview LAB :")
-    print(f"  1. créer un projet et importer le fichier {lot}")
-    print("  2. trier : « pertinent » pour garder, « non pertinent » pour écarter")
-    print(f"  3. exporter le résultat au format RIS et l'enregistrer dans {projet.tri}")
-    print(f"Puis : pipelit garder {projet.nom}")
+# --- screen --------------------------------------------------------------------
+def cmd_screen(args) -> int:
+    project = _project(args.project)
+    batch = project.latest_batch()
+    if batch is None:
+        sys.exit(f"No batch to screen. Run first: pipelit search {project.name}")
+    print("In ASReview LAB:")
+    print(f"  1. create a project and import the file {batch}")
+    print('  2. screen: "relevant" to keep, "irrelevant" to reject')
+    print(f"  3. export the result in RIS format and save it in {project.screening}")
+    print(f"Then: pipelit keep {project.name}")
     if shutil.which("asreview") is None:
-        print('\nASReview n\'est pas installé. L\'installer avec : pip install -e ".[tri]"')
+        print('\nASReview is not installed. Install it with: pip install -e ".[screen]"')
         return 1
     return subprocess.call(["asreview", "lab"])
 
 
-# --- garder --------------------------------------------------------------------
-def _dernier_export(projet: Projet) -> Path:
-    candidats = [p for p in projet.tri.glob("*") if p.suffix.lower() in (".ris", ".csv")]
-    if not candidats:
-        for nom in ("Downloads", "Téléchargements"):
-            dossier = Path.home() / nom
-            if dossier.is_dir():
-                candidats += [p for p in dossier.glob("asreview_*")
-                              if p.suffix.lower() in (".ris", ".csv")]
-        if candidats:  # on en garde une copie dans le projet, pour la trace
-            source = max(candidats, key=lambda p: p.stat().st_mtime)
-            projet.tri.mkdir(parents=True, exist_ok=True)
-            return Path(shutil.copy2(source, projet.tri / source.name))
-    if not candidats:
-        sys.exit(f"Aucun export ASReview trouvé dans {projet.tri} ni dans les téléchargements.")
-    return max(candidats, key=lambda p: p.stat().st_mtime)
+# --- keep ----------------------------------------------------------------------
+def _latest_export(project: Project) -> Path:
+    candidates = [p for p in project.screening.glob("*") if p.suffix.lower() in (".ris", ".csv")]
+    if not candidates:
+        downloads = Path.home() / "Downloads"
+        if downloads.is_dir():
+            candidates += [p for p in downloads.glob("asreview_*")
+                           if p.suffix.lower() in (".ris", ".csv")]
+        if candidates:  # keep a copy in the project, for the record
+            source = max(candidates, key=lambda p: p.stat().st_mtime)
+            project.screening.mkdir(parents=True, exist_ok=True)
+            return Path(shutil.copy2(source, project.screening / source.name))
+    if not candidates:
+        sys.exit(f"No ASReview export found in {project.screening} or in your downloads.")
+    return max(candidates, key=lambda p: p.stat().st_mtime)
 
 
-def _ouvrir(chemin: Path) -> None:
+def _open(path: Path) -> None:
     if sys.platform == "darwin":
-        subprocess.call(["open", str(chemin)])
+        subprocess.call(["open", str(path)])
     elif sys.platform.startswith("win"):
-        os.startfile(str(chemin))  # type: ignore[attr-defined]
+        os.startfile(str(path))  # type: ignore[attr-defined]
     else:
-        subprocess.call(["xdg-open", str(chemin)])
+        subprocess.call(["xdg-open", str(path)])
 
 
-def cmd_garder(args) -> int:
-    projet = _projet(args.projet)
-    fichier = Path(args.fichier) if args.fichier else _dernier_export(projet)
-    print(f"Export lu : {fichier}")
-    couples = ris.lire_export_asreview(fichier)
+def cmd_keep(args) -> int:
+    project = _project(args.project)
+    file = Path(args.file) if args.file else _latest_export(project)
+    print(f"Export read: {file}")
+    pairs = ris.read_asreview_export(file)
 
-    deja = {l["doi"] or cle_titre(l["titre"], l["annee"]) for l in _lire_csv(projet.decisions)}
+    done = {r["doi"] or title_key(r["title"], r["year"]) for r in _read_csv(project.decisions)}
 
-    aujourdhui = date.today().isoformat()
-    gardes, lignes, non_vus = [], [], 0
-    for fiche, decision in couples:
-        if decision == "non_vu":
-            non_vus += 1
+    today = date.today().isoformat()
+    kept, rows, unseen = [], [], 0
+    for record, decision in pairs:
+        if decision == "unseen":
+            unseen += 1
             continue
-        titre, annee = fiche.get("title") or "", fiche.get("year") or ""
-        doi = (fiche.get("doi") or "").lower()
-        cle = doi or cle_titre(titre, annee)
-        if cle in deja:
+        title, year = record.get("title") or "", record.get("year") or ""
+        doi = (record.get("doi") or "").lower()
+        key = doi or title_key(title, year)
+        if key in done:
             continue
-        deja.add(cle)
-        lignes.append({"date": aujourdhui, "decision": decision, "titre": titre,
-                       "annee": annee, "doi": doi})
-        if decision == "garde":
-            fiche["notes"] = [*(fiche.get("notes") or []), f"Tri ASReview : gardé le {aujourdhui}"]
-            gardes.append(fiche)
+        done.add(key)
+        rows.append({"date": today, "decision": decision, "title": title, "year": year, "doi": doi})
+        if decision == "kept":
+            record["notes"] = [*(record.get("notes") or []), f"ASReview screening: kept on {today}"]
+            kept.append(record)
 
-    if lignes:
-        projet.noter_decisions(lignes)
-    rejetes = sum(1 for l in lignes if l["decision"] == "rejete")
-    print(f"Nouvelles décisions : gardés {len(gardes)}, rejetés {rejetes}. "
-          f"Non examinés dans ASReview : {non_vus}.")
+    if rows:
+        project.record_decisions(rows)
+    rejected = sum(1 for r in rows if r["decision"] == "rejected")
+    print(f"New decisions: kept {len(kept)}, rejected {rejected}. "
+          f"Not screened in ASReview: {unseen}.")
 
-    if gardes:
-        sortie = _chemin_libre(projet.gardes)
-        ris.ecrire(gardes, sortie)
-        projet.journaliser("gardes", sortie.name, len(gardes))
-        print(f"À importer dans Zotero : {sortie}")
-        if args.ouvrir:
-            _ouvrir(sortie)
+    if kept:
+        output = _free_path(project.kept)
+        ris.write(kept, output)
+        project.log("kept", output.name, len(kept))
+        print(f"To import into Zotero: {output}")
+        if args.open:
+            _open(output)
         else:
-            print("(ajouter --ouvrir pour l'envoyer directement à Zotero)")
+            print("(add --open to send it straight to Zotero)")
 
-    toutes = _lire_csv(projet.decisions)
-    total_gardes = sum(1 for l in toutes if l["decision"] == "garde")
-    print(f"Bilan du projet : examinés {len(toutes)}, gardés {total_gardes}, "
-          f"rejetés {len(toutes) - total_gardes}.")
+    all_rows = _read_csv(project.decisions)
+    total_kept = sum(1 for r in all_rows if r["decision"] == "kept")
+    print(f"Project tally: screened {len(all_rows)}, kept {total_kept}, "
+          f"rejected {len(all_rows) - total_kept}.")
     return 0
 
 
-# --- point d'entrée --------------------------------------------------------------
+# --- entry point -----------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:
-    parseur = argparse.ArgumentParser(
-        prog="pipelit", description="Squelette de projet de recherche ; présélection large, tri dans ASReview, retour vers Zotero."
+    parser = argparse.ArgumentParser(
+        prog="pipelit",
+        description="Staged research project folders; broad literature search, "
+                    "screening in ASReview, back to Zotero.",
     )
-    sous = parseur.add_subparsers(dest="commande", required=True)
+    sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sous.add_parser("nouveau", help="créer le dossier d'un projet : une étape par dossier, une note par étape")
-    p.add_argument("projet")
-    p.set_defaults(fonction=cmd_nouveau)
+    p = sub.add_parser("new", help="create a project folder: one folder per stage, one note per stage")
+    p.add_argument("project")
+    p.set_defaults(function=cmd_new)
 
-    p = sous.add_parser("chercher", help="présélection large -> un lot RIS à trier")
-    p.add_argument("projet")
-    p.add_argument("--essai", action="store_true",
-                   help="20 résultats par requête, rien n'est écrit : pour tester les requêtes")
-    p.set_defaults(fonction=cmd_chercher)
+    p = sub.add_parser("search", help="broad search -> a RIS batch to screen")
+    p.add_argument("project")
+    p.add_argument("--dry-run", action="store_true",
+                   help="20 results per query, nothing is written: to test your queries")
+    p.set_defaults(function=cmd_search)
 
-    p = sous.add_parser("trier", help="ouvrir ASReview LAB sur le dernier lot")
-    p.add_argument("projet")
-    p.set_defaults(fonction=cmd_trier)
+    p = sub.add_parser("screen", help="open ASReview LAB on the latest batch")
+    p.add_argument("project")
+    p.set_defaults(function=cmd_screen)
 
-    p = sous.add_parser("garder", help="export ASReview -> articles gardés, prêts pour Zotero")
-    p.add_argument("projet")
-    p.add_argument("fichier", nargs="?", help="export ASReview (.ris ou .csv) ; par défaut le plus récent")
-    p.add_argument("--ouvrir", action="store_true", help="ouvrir le fichier dans Zotero")
-    p.set_defaults(fonction=cmd_garder)
+    p = sub.add_parser("keep", help="ASReview export -> kept papers, ready for Zotero")
+    p.add_argument("project")
+    p.add_argument("file", nargs="?", help="ASReview export (.ris or .csv); the most recent by default")
+    p.add_argument("--open", action="store_true", help="open the file in Zotero")
+    p.set_defaults(function=cmd_keep)
 
-    args = parseur.parse_args(argv)
-    charger_env(racine_depot())
-    return args.fonction(args)
+    args = parser.parse_args(argv)
+    load_env(repo_root())
+    return args.function(args)
 
 
 if __name__ == "__main__":

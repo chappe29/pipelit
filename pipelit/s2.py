@@ -1,7 +1,7 @@
-"""Client minimal pour l'API Semantic Scholar (Academic Graph).
+"""Minimal client for the Semantic Scholar API (Academic Graph).
 
-Trois appels seulement : la recherche en masse par mots-clés, et, pour un
-article « graine », la liste de ce qui le cite et de ce qu'il cite.
+Three calls only: bulk keyword search and, for a "seed" paper, the list of
+papers that cite it and the list of papers it cites.
 """
 
 from __future__ import annotations
@@ -11,80 +11,80 @@ import time
 import requests
 
 BASE = "https://api.semanticscholar.org/graph/v1"
-CHAMPS = (
+FIELDS = (
     "title,abstract,authors,year,venue,externalIds,"
     "publicationTypes,publicationDate,url,citationCount"
 )
-REESSAYER = {429, 500, 502, 503, 504}
+RETRY = {429, 500, 502, 503, 504}
 
 
 class S2Error(RuntimeError):
-    """Erreur renvoyée par l'API, avec un message lisible."""
+    """Error returned by the API, with a readable message."""
 
 
 class S2Client:
-    def __init__(self, cle_api: str | None = None, session=None, pause: float = 1.1,
-                 essais: int = 6, dormir=time.sleep):
-        self.cle_api = cle_api
+    def __init__(self, api_key: str | None = None, session=None, pause: float = 1.1,
+                 attempts: int = 6, sleep=time.sleep):
+        self.api_key = api_key
         self.session = session or requests.Session()
-        self.pause = pause  # 1 requête par seconde avec une clé individuelle
-        self.essais = essais
-        self._dormir = dormir
-        self._dernier = 0.0
+        self.pause = pause  # 1 request per second with a personal key
+        self.attempts = attempts
+        self._sleep = sleep
+        self._last = 0.0
 
-    def _get(self, chemin: str, params: dict) -> dict:
-        entetes = {"x-api-key": self.cle_api} if self.cle_api else {}
-        for essai in range(self.essais):
-            attente = self.pause - (time.monotonic() - self._dernier)
-            if attente > 0:
-                self._dormir(attente)
+    def _get(self, path: str, params: dict) -> dict:
+        headers = {"x-api-key": self.api_key} if self.api_key else {}
+        for attempt in range(self.attempts):
+            wait = self.pause - (time.monotonic() - self._last)
+            if wait > 0:
+                self._sleep(wait)
             try:
-                rep = self.session.get(BASE + chemin, params=params, headers=entetes, timeout=60)
-            except requests.RequestException as erreur:
-                raise S2Error(f"connexion à Semantic Scholar impossible ({type(erreur).__name__})") from erreur
-            self._dernier = time.monotonic()
-            if rep.status_code == 200:
-                return rep.json()
-            if rep.status_code in REESSAYER:
-                self._dormir(min(60, self.pause * 2 ** (essai + 1)))
+                resp = self.session.get(BASE + path, params=params, headers=headers, timeout=60)
+            except requests.RequestException as error:
+                raise S2Error(f"could not connect to Semantic Scholar ({type(error).__name__})") from error
+            self._last = time.monotonic()
+            if resp.status_code == 200:
+                return resp.json()
+            if resp.status_code in RETRY:
+                self._sleep(min(60, self.pause * 2 ** (attempt + 1)))
                 continue
-            raise S2Error(f"Semantic Scholar a répondu {rep.status_code} : {rep.text[:200]}")
+            raise S2Error(f"Semantic Scholar answered {resp.status_code}: {resp.text[:200]}")
         raise S2Error(
-            "Limite de débit atteinte après plusieurs essais. Sans clé d'API, le quota est "
-            "partagé entre tous les utilisateurs : demander une clé gratuite et la placer "
-            "dans le fichier .env (S2_API_KEY=...)."
+            "Rate limit reached after several attempts. Without an API key the quota is "
+            "shared between all users: request a free key and put it in the .env file "
+            "(S2_API_KEY=...)."
         )
 
-    def chercher(self, requete: str, annees: str | None = None, maximum: int = 500) -> list[dict]:
-        """Recherche en masse : mots-clés cherchés dans le titre et le résumé."""
-        params = {"query": requete, "fields": CHAMPS}
-        if annees:
-            params["year"] = annees
-        articles: list[dict] = []
-        while len(articles) < maximum:
+    def search(self, query: str, years: str | None = None, limit: int = 500) -> list[dict]:
+        """Bulk search: keywords matched against the title and the abstract."""
+        params = {"query": query, "fields": FIELDS}
+        if years:
+            params["year"] = years
+        papers: list[dict] = []
+        while len(papers) < limit:
             page = self._get("/paper/search/bulk", params)
-            articles.extend(page.get("data") or [])
-            jeton = page.get("token")
-            if not jeton:
+            papers.extend(page.get("data") or [])
+            token = page.get("token")
+            if not token:
                 break
-            params["token"] = jeton
-        return articles[:maximum]
+            params["token"] = token
+        return papers[:limit]
 
-    def lies(self, id_article: str, sens: str, maximum: int = 500) -> list[dict]:
-        """Articles liés à une graine. sens = 'citations' (qui la cite) ou 'references'."""
-        if sens not in ("citations", "references"):
-            raise ValueError("sens doit valoir 'citations' ou 'references'")
-        cle = "citingPaper" if sens == "citations" else "citedPaper"
-        articles: list[dict] = []
-        decalage = 0
-        while len(articles) < maximum:
+    def linked(self, paper_id: str, direction: str, limit: int = 500) -> list[dict]:
+        """Papers linked to a seed. direction = 'citations' (papers citing it) or 'references'."""
+        if direction not in ("citations", "references"):
+            raise ValueError("direction must be 'citations' or 'references'")
+        key = "citingPaper" if direction == "citations" else "citedPaper"
+        papers: list[dict] = []
+        offset = 0
+        while len(papers) < limit:
             page = self._get(
-                f"/paper/{id_article}/{sens}",
-                {"fields": CHAMPS, "limit": min(1000, maximum - len(articles)), "offset": decalage},
+                f"/paper/{paper_id}/{direction}",
+                {"fields": FIELDS, "limit": min(1000, limit - len(papers)), "offset": offset},
             )
-            lot = [ligne.get(cle) for ligne in page.get("data") or []]
-            articles.extend(a for a in lot if a and a.get("paperId"))
-            if page.get("next") is None or not lot:
+            batch = [row.get(key) for row in page.get("data") or []]
+            papers.extend(p for p in batch if p and p.get("paperId"))
+            if page.get("next") is None or not batch:
                 break
-            decalage = page["next"]
-        return articles[:maximum]
+            offset = page["next"]
+        return papers[:limit]

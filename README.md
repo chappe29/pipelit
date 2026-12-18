@@ -1,101 +1,101 @@
 # pipelit
 
-Un dossier bien rangé pour chaque projet de recherche, et la présélection de la littérature en quatre commandes : recherche large, tri au résumé dans ASReview, retour vers Zotero.
+A tidy folder for each research project, and literature preselection in four commands: broad search, abstract screening in ASReview, back to Zotero.
 
 ```
-recherche.yaml ──chercher──▶ lots/2026-12-17.ris ──trier──▶ ASReview LAB ──garder──▶ gardes/2026-12-17.ris ──▶ Zotero
+search.yaml ──search──▶ batches/2026-12-17.ris ──screen──▶ ASReview LAB ──keep──▶ kept/2026-12-17.ris ──▶ Zotero
 ```
 
-L'outil ne lit rien à ta place. Il rassemble les candidats, retire les doublons et ce que tu as déjà vu, puis te rend la main : c'est toi qui lis chaque résumé et qui décides.
+The tool does not read anything for you. It gathers candidates, removes duplicates and what you have already seen, then hands control back: you read each abstract and you decide.
 
-## Un projet, cinq étapes
+## One project, five stages
 
-`pipelit nouveau <projet>` crée un dossier par étape, numéroté dans l'ordre du travail :
+`pipelit new <project>` creates one folder per stage, numbered in the order of the work:
 
 ```
-projets/<projet>/
-├── PROJET.md            carte du projet : question, état de chaque étape, décisions datées
+projects/<project>/
+├── PROJECT.md           map of the project: question, status of each stage, dated decisions
 ├── 01-question/         NOTE.md
-├── 02-litterature/      NOTE.md, recherche.yaml, puis la trace du tri
-├── 03-donnees/          NOTE.md
+├── 02-literature/       NOTE.md, search.yaml, then the screening trail
+├── 03-data/             NOTE.md
 ├── 04-estimation/       NOTE.md
-└── 05-redaction/        NOTE.md
+└── 05-writing/          NOTE.md
 ```
 
-- **`PROJET.md` est court et se lit en premier**, par toi comme par un modèle. Il dit où trouver quoi et où en est le projet, ce qui permet de reprendre après trois semaines sans rien réexpliquer.
-- **Chaque `NOTE.md`** décrit ce qu'on range dans le dossier et se termine par un contrôle à cocher. Elle ne se lit que quand on travaille dans ce dossier.
-- **Une étape n'est validée que par toi.** Le modèle trie, compare et contredit ; il s'arrête à la fin de chaque étape.
+- **`PROJECT.md` is short and read first**, by you and by a language model alike. It says where to find what and where the project stands, so you can pick it up after three weeks without re-explaining anything.
+- **Each `NOTE.md`** describes what belongs in the folder and ends with a checklist. It is read only when working in that folder.
+- **A stage is validated only by you.** The model sorts, compares and challenges; it stops at the end of each stage.
 
-Les notes sont des points de départ : modifie-les librement. Relancer `pipelit nouveau` sur un projet existant recrée seulement ce qui manque et n'écrase jamais un fichier.
+The notes are starting points: edit them freely. Running `pipelit new` again on an existing project only recreates what is missing and never overwrites a file.
 
 ## Installation
 
 ```bash
-git clone <adresse du dépôt> && cd pipelit
-python -m venv .venv && source .venv/bin/activate    # Windows : .venv\Scripts\activate
-pip install -e ".[tri]"                               # installe aussi ASReview LAB
-cp .env.example .env                                  # facultatif : clé d'API Semantic Scholar
+git clone <repository address> && cd pipelit
+python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
+pip install -e ".[screen]"                            # also installs ASReview LAB
+cp .env.example .env                                  # optional: Semantic Scholar API key
 ```
 
-Python 3.10 ou plus récent. Sans clé d'API, la recherche fonctionne mais partage un quota commun à tous les utilisateurs anonymes ; la clé est gratuite.
+Python 3.10 or later. Without an API key the search works but shares a quota common to all anonymous users; the key is free.
 
-## Utilisation
+## Usage
 
-| Étape | Commande | Ce qui se passe |
+| Step | Command | What happens |
 | --- | --- | --- |
-| 0 | `pipelit nouveau zoning-tax` | Crée `projets/zoning-tax/` : les cinq étapes, et un `02-litterature/recherche.yaml` à remplir |
-| 1 | `pipelit chercher zoning-tax --essai` | Teste les requêtes : 20 résultats chacune, rien n'est écrit |
-| 1 | `pipelit chercher zoning-tax` | Écrit un lot `lots/AAAA-MM-JJ.ris` avec les seuls articles jamais proposés |
-| 2 | `pipelit trier zoning-tax` | Ouvre ASReview LAB et rappelle quel fichier importer |
-| 3 | `pipelit garder zoning-tax --ouvrir` | Lit l'export d'ASReview, écrit les articles gardés et les envoie à Zotero |
+| 0 | `pipelit new zoning-tax` | Creates `projects/zoning-tax/`: the five stages, and a `02-literature/search.yaml` to fill in |
+| 1 | `pipelit search zoning-tax --dry-run` | Tests the queries: 20 results each, nothing is written |
+| 1 | `pipelit search zoning-tax` | Writes a batch `batches/YYYY-MM-DD.ris` with only the papers never offered before |
+| 2 | `pipelit screen zoning-tax` | Opens ASReview LAB and reminds you which file to import |
+| 3 | `pipelit keep zoning-tax --open` | Reads the ASReview export, writes the kept papers and sends them to Zotero |
 
-Les fichiers cités ci-dessous sont dans `projets/<nom>/02-litterature/`.
+The files mentioned below are in `projects/<name>/02-literature/`.
 
-### 1. Présélection : `recherche.yaml`
+### 1. Preselection: `search.yaml`
 
-Deux sources, à combiner :
+Two sources, to combine:
 
-- `requetes` : mots-clés cherchés dans le titre et le résumé. Syntaxe : `"expression exacte"`, `+` (et), `|` (ou), `-` (sauf), `*` (préfixe), parenthèses.
-- `graines` : tes articles fondateurs. Pour chacun, l'outil récupère ce qui le cite et ce qu'il cite. C'est souvent plus fiable que les mots-clés.
+- `queries`: keywords matched against the title and the abstract. Syntax: `"exact phrase"`, `+` (and), `|` (or), `-` (not), `*` (prefix), parentheses.
+- `seeds`: your founding papers. For each one, the tool fetches the papers citing it and the papers it cites. This is often more reliable than keywords.
 
-Relancer `chercher` chaque mois ne te repropose jamais un article déjà vu : la mémoire est dans `vus.csv`.
+Running `search` again every month never offers you a paper you have already seen: the memory is in `seen.csv`.
 
-### 2. Tri dans ASReview LAB
+### 2. Screening in ASReview LAB
 
-Créer un projet, importer le lot, puis répondre « pertinent » ou « non pertinent ». ASReview apprend de tes réponses et présente d'abord les articles les plus probables ; tu peux t'arrêter quand il ne remonte plus rien d'utile. À la fin, exporter **au format RIS**. Le fichier téléchargé (`asreview_….ris`) est retrouvé automatiquement dans tes téléchargements, ou dans `projets/<nom>/02-litterature/tri/` si tu l'y ranges.
+Create a project, import the batch, then answer "relevant" or "irrelevant". ASReview learns from your answers and shows the most likely papers first; you can stop when nothing useful comes up any more. At the end, export **in RIS format**. The downloaded file (`asreview_….ris`) is found automatically in your `Downloads` folder, or in `screening/` if you put it there.
 
-### 3. Retour vers Zotero
+### 3. Back to Zotero
 
-`garder --ouvrir` ouvre le fichier des articles gardés avec Zotero, qui propose de l'importer. Choisir la collection du projet. Relancer `garder` après une nouvelle séance de tri n'ajoute que les nouvelles décisions.
+`keep --open` opens the file of kept papers with Zotero, which offers to import it. Choose the project's collection. Running `keep` again after a new screening session only adds the new decisions.
 
-La commande affiche le bilan à citer dans une revue de littérature : articles examinés, gardés, rejetés.
+The command prints the tally to report in a literature review: papers screened, kept, rejected.
 
-## Ce qui est versionné
+## What is versioned
 
-| Fichier | Rôle | Dans git |
+| File | Role | In git |
 | --- | --- | --- |
-| `PROJET.md` et les `NOTE.md` | Carte du projet, contrôles de fin d'étape | oui |
-| `02-litterature/recherche.yaml` | Requêtes et articles fondateurs | oui |
-| `02-litterature/journal.csv` | Chaque recherche lancée : date, requête, nombre de résultats | oui |
-| `02-litterature/vus.csv` | Tous les articles déjà proposés au tri | oui |
-| `02-litterature/decisions.csv` | Gardé ou rejeté, article par article | oui |
-| `02-litterature/lots/`, `tri/`, `gardes/`, `papers/` | Fichiers de travail avec les résumés et les PDF | non |
-| `03-donnees/brut/`, `03-donnees/propre/` | Données | non |
+| `PROJECT.md` and the `NOTE.md` files | Project map, end-of-stage checks | yes |
+| `02-literature/search.yaml` | Queries and seed papers | yes |
+| `02-literature/log.csv` | Every search run: date, query, number of results | yes |
+| `02-literature/seen.csv` | All papers already offered for screening | yes |
+| `02-literature/decisions.csv` | Kept or rejected, paper by paper | yes |
+| `02-literature/batches/`, `screening/`, `kept/`, `papers/` | Working files with abstracts and PDFs | no |
+| `03-data/raw/`, `03-data/clean/` | Data | no |
 
-Un `git commit` après chaque séance suffit à rendre la sélection rejouable et datée.
+One `git commit` after each session is enough to make the selection reproducible and dated.
 
-## Limites connues
+## Known limitations
 
-- **Résumés seulement.** ASReview affiche le titre et le résumé, pas l'introduction : elle se lit ensuite, sur les articles gardés.
-- **Articles sans résumé.** Semantic Scholar ne fournit pas le résumé de tous les articles. Ils sont mis à part dans `lots/…-sans-resume.ris`, à parcourir par le titre.
-- **Documents de travail.** La couverture de Semantic Scholar est inégale pour les working papers en économie : garder en parallèle les alertes NBER et RePEc.
-- **Noms d'auteurs.** Le dernier mot du nom est pris pour le nom de famille (« Jose De Gregorio » devient « Gregorio, Jose De ») : à corriger dans Zotero au contrôle des métadonnées.
-- **Export CSV.** Il est accepté, mais perd la revue et les notes : préférer le RIS.
+- **Abstracts only.** ASReview shows the title and the abstract, not the introduction: read it afterwards, for the papers you keep.
+- **Papers without an abstract.** Semantic Scholar does not provide the abstract of every paper. They are set aside in `batches/…-no-abstract.ris`, to skim by title.
+- **Working papers.** Semantic Scholar's coverage of working papers in economics is uneven: keep NBER and RePEc alerts running in parallel.
+- **Author names.** The last word of a name is taken as the family name ("Jose De Gregorio" becomes "Gregorio, Jose De"): fix it in Zotero when checking metadata.
+- **CSV export.** It is accepted, but loses the journal and the notes: prefer RIS.
 
-## État des tests
+## Test status
 
 ```bash
-pip install -e ".[dev,tri]" && pytest
+pip install -e ".[dev,screen]" && pytest
 ```
 
-Les 13 tests passent avec une API Semantic Scholar simulée et avec le lecteur et l'écrivain RIS d'ASReview 3.2. L'API réelle n'a pas pu être appelée depuis l'environnement où l'outil a été écrit : le premier `pipelit chercher <projet> --essai` est le vrai test.
+The 13 tests run against a simulated Semantic Scholar API; one of them uses ASReview's own RIS reader and writer and is skipped when ASReview is not installed. The real API has not been called from the environment where the tool was written: your first `pipelit search <project> --dry-run` is the real test.

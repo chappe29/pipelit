@@ -1,15 +1,15 @@
-# Clé d'API
+# API key
 .env
 
-# Fichiers de travail : ils contiennent les résumés des articles et se régénèrent.
-projets/*/lots/
-projets/*/02-litterature/lots/
-projets/*/tri/
-projets/*/02-litterature/tri/
-projets/*/gardes/
-projets/*/02-litterature/gardes/
-projets/*/papers/
-projets/*/02-litterature/papers/
+# Working files: they contain paper abstracts and can be regenerated.
+projects/*/02-literature/batches/
+projects/*/02-literature/screening/
+projects/*/02-literature/kept/
+projects/*/02-literature/papers/
+
+# Data: only the code and the description of sources are versioned.
+projects/*/03-data/raw/
+projects/*/03-data/clean/
 
 # Python
 __pycache__/
@@ -19,9 +19,5 @@ __pycache__/
 build/
 dist/
 
-# Cache créé par ASReview
+# Cache created by ASReview
 synergy_cache.sqlite
-
-# Données : seuls le code et la description des sources sont versionnés.
-projets/*/03-donnees/brut/
-projets/*/03-donnees/propre/

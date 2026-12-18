@@ -1,3 +1,3 @@
-"""pipelit : présélection large, tri dans ASReview, retour vers Zotero."""
+"""pipelit: staged research project folders, broad literature search, ASReview screening, Zotero."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

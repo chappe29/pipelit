@@ -1,0 +1,21 @@
+# Broad search for this project. This file is versioned: it serves as the
+# search log and makes the literature review reproducible.
+
+# Period covered (optional). Examples: "2000-", "2010-2024".
+years: "2000-"
+
+# Keyword queries, matched against the title and the abstract.
+# Syntax: "exact phrase", + (and), | (or), - (not), * (prefix), parentheses.
+queries:
+  - '"monetary policy" + (surprise* | shock*) + (newspaper* | text*)'
+
+# Seed papers. For each one, pipelit fetches the papers citing it and the papers it cites.
+# Accepted identifiers: "DOI:10.xxxx/xxxx", "ARXIV:2101.00001", or the Semantic
+# Scholar identifier (40 characters) shown in the paper's URL.
+seeds: []
+#  - "DOI:10.xxxx/replace-me"
+
+snowball: [citations, references]
+
+# Cap per query and per seed, to keep each batch a reasonable size.
+limit: 500
