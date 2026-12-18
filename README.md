@@ -10,10 +10,10 @@ The tool does not read anything for you. It gathers candidates, removes duplicat
 
 ## One project, five stages
 
-`pipelit new <project>` creates one folder per stage, numbered in the order of the work:
+pipelit works in any folder. Run `pipelit new` inside your own research project (an existing folder or git repository is fine) and it adds one folder per stage, numbered in the order of the work:
 
 ```
-projects/<project>/
+your-project/
 ├── PROJECT.md           map of the project: question, status of each stage, dated decisions
 ├── 01-question/         NOTE.md
 ├── 02-literature/       NOTE.md, search.yaml, then the screening trail
@@ -26,30 +26,34 @@ projects/<project>/
 - **Each `NOTE.md`** describes what belongs in the folder and ends with a checklist. It is read only when working in that folder.
 - **A stage is validated only by you.** The model sorts, compares and challenges; it stops at the end of each stage.
 
-The notes are starting points: edit them freely. Running `pipelit new` again on an existing project only recreates what is missing and never overwrites a file.
+The notes are starting points: edit them freely. `pipelit new` never overwrites a file: on an existing project it only recreates what is missing. Your research stays in your own folder; this repository contains only the tool.
 
 ## Installation
 
+Install the tool once, then use it from any project folder.
+
 ```bash
-git clone <repository address> && cd pipelit
-python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
-pip install -e ".[screen]"                            # also installs ASReview LAB
-cp .env.example .env                                  # optional: Semantic Scholar API key
+git clone https://github.com/chappe29/pipelit
+pip install -e "./pipelit[screen]"                    # also installs ASReview LAB
 ```
 
-Python 3.10 or later. Without an API key the search works but shares a quota common to all anonymous users; the key is free.
+Python 3.10 or later. Installing inside a virtual environment is recommended; the `pipelit` command is available whenever that environment is active.
+
+**API key (optional).** Without a Semantic Scholar API key the search works but shares a quota common to all anonymous users. The key is free: request it at <https://www.semanticscholar.org/product/api> and put `S2_API_KEY=your-key` in a file named `.pipelit.env` in your home folder. A `.env` file in the project folder also works, as long as you keep it out of git.
 
 ## Usage
 
+Run the commands from your project folder, or from any folder inside it. Add `--project FOLDER` to target another project.
+
 | Step | Command | What happens |
 | --- | --- | --- |
-| 0 | `pipelit new zoning-tax` | Creates `projects/zoning-tax/`: the five stages, and a `02-literature/search.yaml` to fill in |
-| 1 | `pipelit search zoning-tax --dry-run` | Tests the queries: 20 results each, nothing is written |
-| 1 | `pipelit search zoning-tax` | Writes a batch `batches/YYYY-MM-DD.ris` with only the papers never offered before |
-| 2 | `pipelit screen zoning-tax` | Opens ASReview LAB and reminds you which file to import |
-| 3 | `pipelit keep zoning-tax --open` | Reads the ASReview export, writes the kept papers and sends them to Zotero |
+| 0 | `pipelit new` | Sets up the current folder: the five stages, and a `02-literature/search.yaml` to fill in. `pipelit new my-project` creates a new folder instead |
+| 1 | `pipelit search --dry-run` | Tests the queries: 20 results each, nothing is written |
+| 1 | `pipelit search` | Writes a batch `batches/YYYY-MM-DD.ris` with only the papers never offered before |
+| 2 | `pipelit screen` | Opens ASReview LAB and reminds you which file to import |
+| 3 | `pipelit keep --open` | Reads the ASReview export, writes the kept papers and sends them to Zotero |
 
-The files mentioned below are in `projects/<name>/02-literature/`.
+The files mentioned below are in the project's `02-literature/` folder.
 
 ### 1. Preselection: `search.yaml`
 
@@ -82,6 +86,8 @@ The command prints the tally to report in a literature review: papers screened, 
 | `02-literature/batches/`, `screening/`, `kept/`, `papers/` | Working files with abstracts and PDFs | no |
 | `03-data/raw/`, `03-data/clean/` | Data | no |
 
+`pipelit new` writes a `.gitignore` in `02-literature/` and `03-data/` so that the working files stay out of git without any setup.
+
 One `git commit` after each session is enough to make the selection reproducible and dated.
 
 ## Known limitations
@@ -98,4 +104,4 @@ One `git commit` after each session is enough to make the selection reproducible
 pip install -e ".[dev,screen]" && pytest
 ```
 
-The 13 tests run against a simulated Semantic Scholar API; one of them uses ASReview's own RIS reader and writer and is skipped when ASReview is not installed. The real API has not been called from the environment where the tool was written: your first `pipelit search <project> --dry-run` is the real test.
+The 16 tests run against a simulated Semantic Scholar API; one of them uses ASReview's own RIS reader and writer and is skipped when ASReview is not installed. The real API has not been called from the environment where the tool was written: your first `pipelit search --dry-run` is the real test.

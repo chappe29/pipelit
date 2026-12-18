@@ -38,18 +38,21 @@ limit: 500
 """
 
 
-def repo_root() -> Path:
-    """Walks up from the current folder to the folder that contains `projects/`."""
-    for folder in [Path.cwd(), *Path.cwd().parents]:
-        if (folder / "projects").is_dir():
+MARKER = Path(scaffold.LITERATURE) / "search.yaml"
+
+
+def find_project(start: Path | None = None) -> Path | None:
+    """Walks up from the current folder to the folder that holds `02-literature/search.yaml`."""
+    start = (start or Path.cwd()).resolve()
+    for folder in [start, *start.parents]:
+        if (folder / MARKER).exists():
             return folder
-    return Path.cwd()
+    return None
 
 
-def load_env(root: Path) -> None:
-    """Reads a simple .env file (KEY=value) without an extra dependency."""
-    file = root / ".env"
-    if not file.exists():
+def load_env(file: Path) -> None:
+    """Reads a simple KEY=value file without an extra dependency. Existing variables win."""
+    if not file.is_file():
         return
     for line in file.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -65,10 +68,9 @@ def title_key(title: str, year) -> str:
 
 
 class Project:
-    def __init__(self, name: str, root: Path | None = None):
-        self.name = name
-        self.root = root or repo_root()
-        self.folder = self.root / "projects" / name
+    def __init__(self, folder: Path | str = "."):
+        self.folder = Path(folder).resolve()
+        self.name = self.folder.name
         self.map = self.folder / "PROJECT.md"
         self.literature = self.folder / scaffold.LITERATURE
         self.config = self.literature / "search.yaml"

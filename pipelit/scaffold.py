@@ -54,6 +54,12 @@ STAGES = [
       "Every citation matches a paper kept at stage 2"]),
 ]
 
+# Working files kept out of git: abstracts and PDFs, and the data themselves.
+IGNORED = {
+    LITERATURE: ["batches/", "screening/", "kept/", "papers/"],
+    "03-data": ["raw/", "clean/"],
+}
+
 RULE = ("Rule for the model: it sorts, compares and challenges. It does not read or conclude "
         "in my place. It stops at the end of each stage and waits for my validation.")
 
@@ -115,6 +121,8 @@ def create(folder: Path, name: str) -> list[Path]:
             created.append(path)
 
     write(folder / "PROJECT.md", project_map(name))
+    for sub, ignored in IGNORED.items():
+        write(folder / sub / ".gitignore", "".join(f"{i}\n" for i in ignored))
     for i, (sub, title, purpose, contents, checks) in enumerate(STAGES, 1):
         write(folder / sub / "NOTE.md", note(i, title, purpose, contents, checks))
     return created

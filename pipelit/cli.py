@@ -12,15 +12,22 @@ from datetime import date
 from pathlib import Path
 
 from . import ris
-from .project import Project, load_env, repo_root, title_key
+from .project import Project, find_project, load_env, title_key
 from .s2 import S2Client, S2Error
 
 
-def _project(name: str) -> Project:
-    project = Project(name)
-    if not project.exists():
-        sys.exit(f'Project "{name}" not found. Create it with: pipelit new {name}')
-    return project
+def _project(args) -> Project:
+    """The project given with --project, otherwise the one the current folder belongs to."""
+    if args.project:
+        project = Project(args.project)
+        if not project.exists():
+            sys.exit(f"No pipelit project in {project.folder}. Create it with: pipelit new {args.project}")
+        return project
+    folder = find_project()
+    if folder is None:
+        sys.exit("No pipelit project found in this folder or the folders above it.\n"
+                 "Move into your project folder, or create one here with: pipelit new")
+    return Project(folder)
 
 
 def _free_path(folder: Path) -> Path:
@@ -43,11 +50,11 @@ def _read_csv(path: Path) -> list[dict]:
 
 # --- new -----------------------------------------------------------------------
 def cmd_new(args) -> int:
-    project = Project(args.project)
+    project = Project(args.folder)
     existed = project.exists()
     created = project.create()
     if existed and not created:
-        print(f'Project "{args.project}" already exists and is complete: {project.folder}')
+        print(f"This project already exists and is complete: {project.folder}")
         return 0
     print(f"Project {'completed' if existed else 'created'}: {project.folder}")
     for path in created:
@@ -59,7 +66,7 @@ def cmd_new(args) -> int:
 
 # --- search --------------------------------------------------------------------
 def cmd_search(args, client: S2Client | None = None) -> int:
-    project = _project(args.project)
+    project = _project(args)
     config = project.read_config()
     limit = 20 if args.dry_run else int(config["limit"])
     client = client or S2Client(os.environ.get("S2_API_KEY"))
@@ -131,23 +138,23 @@ def cmd_search(args, client: S2Client | None = None) -> int:
     if without_abstract:
         print(f"Without an abstract, to skim by title: {len(without_abstract)} "
               f"(file {batch.stem}-no-abstract.ris)")
-    print(f"Next step: pipelit screen {project.name}")
+    print("Next step: pipelit screen")
     return 0
 
 
 # --- screen --------------------------------------------------------------------
 def cmd_screen(args) -> int:
-    project = _project(args.project)
+    project = _project(args)
     batch = project.latest_batch()
     if batch is None:
-        sys.exit(f"No batch to screen. Run first: pipelit search {project.name}")
+        sys.exit("No batch to screen. Run first: pipelit search")
     print("In ASReview LAB:")
     print(f"  1. create a project and import the file {batch}")
     print('  2. screen: "relevant" to keep, "irrelevant" to reject')
     print(f"  3. export the result in RIS format and save it in {project.screening}")
-    print(f"Then: pipelit keep {project.name}")
+    print("Then: pipelit keep")
     if shutil.which("asreview") is None:
-        print('\nASReview is not installed. Install it with: pip install -e ".[screen]"')
+        print('\nASReview is not installed. Install it with: pip install asreview')
         return 1
     return subprocess.call(["asreview", "lab"])
 
@@ -179,7 +186,7 @@ def _open(path: Path) -> None:
 
 
 def cmd_keep(args) -> int:
-    project = _project(args.project)
+    project = _project(args)
     file = Path(args.file) if args.file else _latest_export(project)
     print(f"Export read: {file}")
     pairs = ris.read_asreview_export(file)
@@ -235,28 +242,32 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("new", help="create a project folder: one folder per stage, one note per stage")
-    p.add_argument("project")
+    def command(name, function, help):
+        p = sub.add_parser(name, help=help)
+        p.add_argument("-p", "--project", metavar="FOLDER",
+                       help="project folder; by default the project the current folder belongs to")
+        p.set_defaults(function=function)
+        return p
+
+    p = sub.add_parser("new", help="set up a project: one folder per stage, one note per stage")
+    p.add_argument("folder", nargs="?", default=".",
+                   help="folder to set up, created if missing; the current folder by default")
     p.set_defaults(function=cmd_new)
 
-    p = sub.add_parser("search", help="broad search -> a RIS batch to screen")
-    p.add_argument("project")
+    p = command("search", cmd_search, "broad search -> a RIS batch to screen")
     p.add_argument("--dry-run", action="store_true",
                    help="20 results per query, nothing is written: to test your queries")
-    p.set_defaults(function=cmd_search)
 
-    p = sub.add_parser("screen", help="open ASReview LAB on the latest batch")
-    p.add_argument("project")
-    p.set_defaults(function=cmd_screen)
+    command("screen", cmd_screen, "open ASReview LAB on the latest batch")
 
-    p = sub.add_parser("keep", help="ASReview export -> kept papers, ready for Zotero")
-    p.add_argument("project")
+    p = command("keep", cmd_keep, "ASReview export -> kept papers, ready for Zotero")
     p.add_argument("file", nargs="?", help="ASReview export (.ris or .csv); the most recent by default")
     p.add_argument("--open", action="store_true", help="open the file in Zotero")
-    p.set_defaults(function=cmd_keep)
 
     args = parser.parse_args(argv)
-    load_env(repo_root())
+    if args.command != "new":
+        load_env(_project(args).folder / ".env")
+    load_env(Path.home() / ".pipelit.env")
     return args.function(args)
 
 

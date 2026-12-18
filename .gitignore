@@ -1,16 +1,6 @@
 # API key
 .env
 
-# Working files: they contain paper abstracts and can be regenerated.
-projects/*/02-literature/batches/
-projects/*/02-literature/screening/
-projects/*/02-literature/kept/
-projects/*/02-literature/papers/
-
-# Data: only the code and the description of sources are versioned.
-projects/*/03-data/raw/
-projects/*/03-data/clean/
-
 # Python
 __pycache__/
 *.egg-info/

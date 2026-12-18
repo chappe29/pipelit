@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pipelit"
-version = "0.3.0"
+version = "0.4.0"
 description = "Staged research project folders; broad Semantic Scholar search, screening in ASReview, back to Zotero"
 readme = "README.md"
 requires-python = ">=3.10"

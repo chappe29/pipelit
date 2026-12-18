@@ -102,9 +102,9 @@ def test_ris_record_round_trips(tmp_path):
 # --- commands, end to end ---------------------------------------------------------
 @pytest.fixture
 def project(tmp_path, monkeypatch):
-    (tmp_path / "projects").mkdir()
     monkeypatch.chdir(tmp_path)
-    p = Project("trial")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    p = Project(tmp_path)
     p.create()
     p.config.write_text(
         'years: "2000-"\nqueries: ["surprises"]\nseeds: ["DOI:10.1/x"]\n'
@@ -114,7 +114,7 @@ def project(tmp_path, monkeypatch):
 
 def run_search(responses):
     c, _ = client(responses)
-    return cli.cmd_search(argparse.Namespace(project="trial", dry_run=False), client=c)
+    return cli.cmd_search(argparse.Namespace(project=None, dry_run=False), client=c)
 
 
 def test_search_deduplicates_and_never_offers_twice(project):
@@ -141,7 +141,7 @@ def test_search_deduplicates_and_never_offers_twice(project):
 
 def test_dry_run_writes_nothing(project):
     c, _ = client([Response(200, {"data": [paper(1)]}), Response(200, {"data": []})])
-    cli.cmd_search(argparse.Namespace(project="trial", dry_run=True), client=c)
+    cli.cmd_search(argparse.Namespace(project=None, dry_run=True), client=c)
     assert not project.seen.exists() and not list(project.batches.glob("*.ris"))
 
 
@@ -164,7 +164,7 @@ def test_keep_filters_the_asreview_export(project, capsys):
     export = project.screening / "asreview_export.ris"
     export_like_asreview(batch, export, [1, 0, None])
 
-    cli.cmd_keep(argparse.Namespace(project="trial", file=None, open=False))
+    cli.cmd_keep(argparse.Namespace(project=None, file=None, open=False))
     (kept,) = project.kept.glob("*.ris")
     (record,) = ris.read(kept)
     assert record["title"].endswith("part 1")
@@ -175,7 +175,7 @@ def test_keep_filters_the_asreview_export(project, capsys):
     assert "screened 2, kept 1, rejected 1" in capsys.readouterr().out
 
     # Running again on the same export creates no duplicate and no new file.
-    cli.cmd_keep(argparse.Namespace(project="trial", file=None, open=False))
+    cli.cmd_keep(argparse.Namespace(project=None, file=None, open=False))
     assert len(list(project.kept.glob("*.ris"))) == 1
     assert len(list(csv.DictReader(open(project.decisions, encoding="utf-8")))) == 2
 
@@ -190,7 +190,7 @@ def test_keep_without_asreview_installed(project, capsys):
         records.append(record)
     ris.write(records, export)
 
-    cli.cmd_keep(argparse.Namespace(project="trial", file=None, open=False))
+    cli.cmd_keep(argparse.Namespace(project=None, file=None, open=False))
     (kept,) = project.kept.glob("*.ris")
     (record,) = ris.read(kept)
     assert record["title"].endswith("part 1")
@@ -218,20 +218,41 @@ def test_title_key_ignores_accents_and_punctuation():
 
 
 # --- project scaffold --------------------------------------------------------------
-def test_new_creates_the_scaffold_without_overwriting(tmp_path, monkeypatch, capsys):
-    (tmp_path / "projects").mkdir()
+def test_new_sets_up_the_current_folder_without_overwriting(tmp_path, monkeypatch, capsys):
+    (tmp_path / "README.md").write_text("my own project", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    assert cli.cmd_new(argparse.Namespace(project="fresh")) == 0
-    p = Project("fresh")
-    assert p.map.exists() and p.config.parent.name == "02-literature"
+    assert cli.main(["new"]) == 0
+    p = Project(tmp_path)
+    assert p.exists() and p.config == tmp_path / "02-literature" / "search.yaml"
     for folder in ("01-question", "02-literature", "03-data", "04-estimation", "05-writing"):
-        assert (p.folder / folder / "NOTE.md").exists()
+        assert (tmp_path / folder / "NOTE.md").exists()
         assert f"{folder}/NOTE.md" in p.map.read_text(encoding="utf-8")
+    assert "batches/" in (tmp_path / "02-literature" / ".gitignore").read_text(encoding="utf-8")
+    assert (tmp_path / "README.md").read_text(encoding="utf-8") == "my own project"
 
     p.map.write_text("my map", encoding="utf-8")
-    (p.folder / "03-data" / "NOTE.md").unlink()
-    cli.cmd_new(argparse.Namespace(project="fresh"))
+    (tmp_path / "03-data" / "NOTE.md").unlink()
+    cli.main(["new"])
     assert p.map.read_text(encoding="utf-8") == "my map"
-    assert (p.folder / "03-data" / "NOTE.md").exists()
-    cli.cmd_new(argparse.Namespace(project="fresh"))
+    assert (tmp_path / "03-data" / "NOTE.md").exists()
+    cli.main(["new"])
     assert "complete" in capsys.readouterr().out.splitlines()[-1]
+
+
+def test_new_can_create_a_named_folder(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["new", "rentals"]) == 0
+    assert (tmp_path / "rentals" / "PROJECT.md").exists()
+    assert "# rentals" in (tmp_path / "rentals" / "PROJECT.md").read_text(encoding="utf-8")
+
+
+def test_commands_find_the_project_from_a_subfolder(project, monkeypatch, capsys):
+    monkeypatch.chdir(project.folder / "04-estimation")
+    with pytest.raises(SystemExit, match="No batch to screen"):
+        cli.main(["screen"])
+
+
+def test_commands_fail_clearly_outside_a_project(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match="No pipelit project found"):
+        cli.main(["search", "--dry-run"])
