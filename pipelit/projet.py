@@ -11,6 +11,8 @@ from pathlib import Path
 
 import yaml
 
+from . import squelette
+
 MODELE = """\
 # Présélection large pour ce projet. Ce fichier est versionné : il tient lieu
 # de journal des recherches et rend la revue de littérature rejouable.
@@ -67,22 +69,30 @@ class Projet:
         self.nom = nom
         self.racine = racine or racine_depot()
         self.dossier = self.racine / "projets" / nom
-        self.config = self.dossier / "recherche.yaml"
-        self.vus = self.dossier / "vus.csv"
-        self.journal = self.dossier / "journal.csv"
-        self.decisions = self.dossier / "decisions.csv"
-        self.lots = self.dossier / "lots"
-        self.tri = self.dossier / "tri"
-        self.gardes = self.dossier / "gardes"
+        self.carte = self.dossier / "PROJET.md"
+        # Les projets créés avant le squelette par étapes ont tout à la racine du dossier.
+        ancien = (self.dossier / "recherche.yaml").exists()
+        self.litterature = self.dossier if ancien else self.dossier / squelette.LITTERATURE
+        self.config = self.litterature / "recherche.yaml"
+        self.vus = self.litterature / "vus.csv"
+        self.journal = self.litterature / "journal.csv"
+        self.decisions = self.litterature / "decisions.csv"
+        self.lots = self.litterature / "lots"
+        self.tri = self.litterature / "tri"
+        self.gardes = self.litterature / "gardes"
 
     def existe(self) -> bool:
         return self.config.exists()
 
-    def creer(self) -> None:
+    def creer(self) -> list[Path]:
+        """Crée le squelette par étapes et le fichier de recherche. N'écrase rien."""
+        crees = squelette.creer(self.dossier, self.nom)
         for d in (self.lots, self.tri, self.gardes):
             d.mkdir(parents=True, exist_ok=True)
         if not self.config.exists():
             self.config.write_text(MODELE, encoding="utf-8")
+            crees.append(self.config)
+        return crees
 
     def lire_config(self) -> dict:
         config = yaml.safe_load(self.config.read_text(encoding="utf-8")) or {}

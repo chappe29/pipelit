@@ -5,9 +5,9 @@ import csv
 
 import pytest
 
-from litpipe import cli, ris
-from litpipe.projet import Projet, cle_titre
-from litpipe.s2 import S2Client, S2Error
+from pipelit import cli, ris
+from pipelit.projet import Projet, cle_titre
+from pipelit.s2 import S2Client, S2Error
 
 
 class Reponse:
@@ -198,3 +198,32 @@ def test_garder_lit_aussi_un_export_csv(projet):
 
 def test_cle_titre_ignore_accents_et_ponctuation():
     assert cle_titre("Politique monétaire : chocs !", 2020) == cle_titre("politique monetaire chocs", 2020)
+
+
+# --- squelette de projet ---------------------------------------------------------
+def test_nouveau_cree_le_squelette_sans_rien_ecraser(tmp_path, monkeypatch, capsys):
+    (tmp_path / "projets").mkdir()
+    monkeypatch.chdir(tmp_path)
+    assert cli.cmd_nouveau(argparse.Namespace(projet="neuf")) == 0
+    p = Projet("neuf")
+    assert p.carte.exists() and p.config.parent.name == "02-litterature"
+    for dossier in ("01-question", "02-litterature", "03-donnees", "04-estimation", "05-redaction"):
+        assert (p.dossier / dossier / "NOTE.md").exists()
+        assert f"{dossier}/NOTE.md" in p.carte.read_text(encoding="utf-8")
+
+    p.carte.write_text("ma carte", encoding="utf-8")
+    (p.dossier / "03-donnees" / "NOTE.md").unlink()
+    cli.cmd_nouveau(argparse.Namespace(projet="neuf"))
+    assert p.carte.read_text(encoding="utf-8") == "ma carte"
+    assert (p.dossier / "03-donnees" / "NOTE.md").exists()
+    cli.cmd_nouveau(argparse.Namespace(projet="neuf"))
+    assert "complet" in capsys.readouterr().out.splitlines()[-1]
+
+
+def test_ancien_projet_a_plat_reste_lisible(tmp_path, monkeypatch):
+    ancien = tmp_path / "projets" / "vieux"
+    ancien.mkdir(parents=True)
+    (ancien / "recherche.yaml").write_text("requetes: []\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    p = Projet("vieux")
+    assert p.existe() and p.lots == ancien / "lots"

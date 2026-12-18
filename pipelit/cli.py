@@ -19,7 +19,7 @@ from .s2 import S2Client, S2Error
 def _projet(nom: str) -> Projet:
     projet = Projet(nom)
     if not projet.existe():
-        sys.exit(f"Projet « {nom} » introuvable. Le créer avec : litpipe nouveau {nom}")
+        sys.exit(f"Projet « {nom} » introuvable. Le créer avec : pipelit nouveau {nom}")
     return projet
 
 
@@ -44,12 +44,16 @@ def _lire_csv(chemin: Path) -> list[dict]:
 # --- nouveau -------------------------------------------------------------------
 def cmd_nouveau(args) -> int:
     projet = Projet(args.projet)
-    if projet.existe():
-        print(f"Le projet « {args.projet} » existe déjà : {projet.dossier}")
+    existait = projet.existe()
+    crees = projet.creer()
+    if existait and not crees:
+        print(f"Le projet « {args.projet} » existe déjà et il est complet : {projet.dossier}")
         return 0
-    projet.creer()
-    print(f"Projet créé : {projet.dossier}")
-    print(f"À faire : écrire les requêtes et les articles fondateurs dans {projet.config}")
+    print(f"Projet {'complété' if existait else 'créé'} : {projet.dossier}")
+    for chemin in crees:
+        print(f"  + {chemin.relative_to(projet.dossier)}")
+    print(f"À lire en premier : {projet.carte}")
+    print(f"Pour la littérature : écrire les requêtes et les articles fondateurs dans {projet.config}")
     return 0
 
 
@@ -126,7 +130,7 @@ def cmd_chercher(args, client: S2Client | None = None) -> int:
     if sans_resume:
         print(f"Sans résumé, à parcourir par le titre : {len(sans_resume)} "
               f"(fichier {lot.stem}-sans-resume.ris)")
-    print(f"Étape suivante : litpipe trier {projet.nom}")
+    print(f"Étape suivante : pipelit trier {projet.nom}")
     return 0
 
 
@@ -135,12 +139,12 @@ def cmd_trier(args) -> int:
     projet = _projet(args.projet)
     lot = projet.dernier_lot()
     if lot is None:
-        sys.exit(f"Aucun lot à trier. Lancer d'abord : litpipe chercher {projet.nom}")
+        sys.exit(f"Aucun lot à trier. Lancer d'abord : pipelit chercher {projet.nom}")
     print("Dans ASReview LAB :")
     print(f"  1. créer un projet et importer le fichier {lot}")
     print("  2. trier : « pertinent » pour garder, « non pertinent » pour écarter")
     print(f"  3. exporter le résultat au format RIS et l'enregistrer dans {projet.tri}")
-    print(f"Puis : litpipe garder {projet.nom}")
+    print(f"Puis : pipelit garder {projet.nom}")
     if shutil.which("asreview") is None:
         print('\nASReview n\'est pas installé. L\'installer avec : pip install -e ".[tri]"')
         return 1
@@ -226,11 +230,11 @@ def cmd_garder(args) -> int:
 # --- point d'entrée --------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:
     parseur = argparse.ArgumentParser(
-        prog="litpipe", description="Présélection large, tri dans ASReview, retour vers Zotero."
+        prog="pipelit", description="Squelette de projet de recherche ; présélection large, tri dans ASReview, retour vers Zotero."
     )
     sous = parseur.add_subparsers(dest="commande", required=True)
 
-    p = sous.add_parser("nouveau", help="créer le dossier d'un projet")
+    p = sous.add_parser("nouveau", help="créer le dossier d'un projet : une étape par dossier, une note par étape")
     p.add_argument("projet")
     p.set_defaults(fonction=cmd_nouveau)
 

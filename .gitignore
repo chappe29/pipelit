@@ -3,9 +3,13 @@
 
 # Fichiers de travail : ils contiennent les résumés des articles et se régénèrent.
 projets/*/lots/
+projets/*/02-litterature/lots/
 projets/*/tri/
+projets/*/02-litterature/tri/
 projets/*/gardes/
+projets/*/02-litterature/gardes/
 projets/*/papers/
+projets/*/02-litterature/papers/
 
 # Python
 __pycache__/
@@ -17,3 +21,7 @@ dist/
 
 # Cache créé par ASReview
 synergy_cache.sqlite
+
+# Données : seuls le code et la description des sources sont versionnés.
+projets/*/03-donnees/brut/
+projets/*/03-donnees/propre/
